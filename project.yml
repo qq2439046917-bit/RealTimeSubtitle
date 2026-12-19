@@ -1,0 +1,42 @@
+name: RealTimeSubtitle
+options:
+  bundleIdPrefix: com.local
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_BITCODE: "NO"
+targets:
+  RealTimeSubtitle:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.local.realtimesubtitle
+        PRODUCT_NAME: RealTimeSubtitle
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # 直接使用仓库里手写的 Info.plist，不要让 XcodeGen 重新生成，
+        # 否则 NSSpeechRecognitionUsageDescription / NSMicrophoneUsageDescription 会被覆盖，
+        # App 一申请权限就会闪退。
+        INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+schemes:
+  RealTimeSubtitle:
+    build:
+      targets:
+        RealTimeSubtitle: all
+    run:
+      config: Release
+    archive:
+      config: Release

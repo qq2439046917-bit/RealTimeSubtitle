@@ -1,0 +1,67 @@
+name: Build RealTimeSubtitle IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          xcodebuild -project RealTimeSubtitle.xcodeproj -list
+
+      - name: Build unsigned iOS app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project RealTimeSubtitle.xcodeproj \
+            -scheme RealTimeSubtitle \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify Info.plist permissions
+        run: |
+          APP=build/Build/Products/Release-iphoneos/RealTimeSubtitle.app
+          ls -la "$APP"
+          plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|CFBundleDisplayName|MinimumOSVersion|NSSpeechRecognitionUsageDescription|NSMicrophoneUsageDescription"
+
+      - name: Package IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/RealTimeSubtitle.app
+          rm -rf Payload RealTimeSubtitle.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          rm -rf Payload/RealTimeSubtitle.app/_CodeSignature
+          ditto -c -k --sequesterRsrc --keepParent Payload RealTimeSubtitle.ipa
+          ls -lh RealTimeSubtitle.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RealTimeSubtitle-IPA
+          path: RealTimeSubtitle.ipa
+          retention-days: 14
+          if-no-files-found: error
