@@ -27,10 +27,11 @@ jobs:
           xcodegen generate
           xcodebuild -project RealTimeSubtitle.xcodeproj -list
 
-      # 关键：必须做 ad-hoc 签名（CODE_SIGN_IDENTITY="-"），不能用 CODE_SIGNING_ALLOWED=NO。
-      # 完全关闭签名时，链接器不会写入 LC_CODE_SIGNATURE，二进制里就没有代码签名槽位，
-      # Sideloadly / AltStore 无法在其上重新签名，安装会以 device error 13 失败。
-      - name: Build iOS app with ad-hoc signature
+      # 关键点：不要用 Xcode 的 ad-hoc 签名（新 SDK 直接禁止：Ad Hoc code signing is not allowed），
+      # 也不能完全关掉签名（那样链接器不写 LC_CODE_SIGNATURE，二进制里没有签名槽位，
+      # Sideloadly / AltStore 无法重新签名，安装报 device error 13）。
+      # 正确做法：CODE_SIGNING_ALLOWED=NO + 让 ld 用 -adhoc_codesign 自己打 ad-hoc 签名。
+      - name: Build iOS app (unsigned build, linker ad-hoc signed)
         run: |
           set -o pipefail
           xcodebuild \
@@ -40,9 +41,10 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_IDENTITY="" \
+            OTHER_LDFLAGS="-Wl,-adhoc_codesign" \
             build
 
       - name: Verify Info.plist and signature slot
@@ -50,11 +52,15 @@ jobs:
           APP=build/Build/Products/Release-iphoneos/RealTimeSubtitle.app
           ls -la "$APP"
           plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|CFBundleDisplayName|MinimumOSVersion|NSSpeechRecognitionUsageDescription|NSMicrophoneUsageDescription"
-          otool -l "$APP/RealTimeSubtitle" | grep -c LC_CODE_SIGNATURE || true
           if ! otool -l "$APP/RealTimeSubtitle" | grep -q LC_CODE_SIGNATURE; then
-            echo "ERROR: LC_CODE_SIGNATURE missing - Sideloadly cannot re-sign this binary"
+            echo "LC_CODE_SIGNATURE missing after link, trying codesign fallback"
+            codesign --force --sign - --timestamp=none "$APP" || true
+          fi
+          if ! otool -l "$APP/RealTimeSubtitle" | grep -q LC_CODE_SIGNATURE; then
+            echo "ERROR: LC_CODE_SIGNATURE still missing - Sideloadly cannot re-sign this binary"
             exit 1
           fi
+          echo "LC_CODE_SIGNATURE present (OK)"
           codesign -dvvv "$APP" || true
 
       - name: Package IPA
